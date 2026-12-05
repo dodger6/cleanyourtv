@@ -49,6 +49,7 @@ the core bigger or change how it behaves. You install an add-on only if you want
 | [Panchang](hindu-calendar/) | Today's Hindu panchang read at sunrise: tithi, nakshatra, yoga and karana with the time each ends, sunrise and sunset, the day's Rahu Kala, Yamaganda, Gulika and Abhijit, the month and day number in one of five regional calendars (north Indian, Gujarati, Marathi, Tamil, Bengali) for a city you pick, and a month grid with each day's tithi and nakshatra, worked out offline | [@Your-Voldemort](https://github.com/Your-Voldemort) | Noble Skiodo NS 2K SmartTV (Skyworth sunnyvale), Android TV 14 | None | <img src="hindu-calendar/screenshot.jpg" width="240" alt="Panchang on a TV"> |
 | [Hindi Panchang](hindi-panchang/) | Offline Hindu Lunar Panchang and Vikram Samvat calendar with 12 monthly artworks, 3D Moon orbs, Tithi, festivals, Suvichar, bundled cities, and manual coordinates | [@anujmishra11](https://github.com/anujmishra11) | Hisense 65U8G (Android TV 10) | None | <img src="hindi-panchang/screenshot.jpg" width="240" alt="Hindi Panchang on a TV"> |
 | [Floating Clock](floating-clock/) | A minimalist floating `HH:mm.ss` clock screensaver and card: the first five digits float gently in place and drift slowly upward only across a carry, while the last second digit flows continuously upward as a swaying, fading stream over a subtle ambient glow, drawn live on the TV with no network | [@shirui-liu](https://github.com/shirui-liu) | TCL Google TV (TCL C02_2K_GLB, Android 9) | None | <img src="floating-clock/screenshot.jpg" width="240" alt="Floating Clock on a TV"> |
+| [Releases](releases/) | Your Sonarr and Radarr on one screen: what was added last, what is released today and what comes in the next 7 days, with a link to the download queue: each download with its progress and time left, and each blocked import with its reason | [@Pauwelz](https://github.com/Pauwelz) | Sony XR-55X90J (BRAVIA_VH2_EU), Google TV 12 | `INTERNET` (your Sonarr and Radarr only; the API keys stay in the app's own storage) | <img src="releases/screenshot.jpg" width="240" alt="Releases on a TV"> |
 
 A widget, an info tile, a storage or smart-home card: if it can live as its own small app, it can live
 here. See the rules below.
@@ -108,13 +109,24 @@ sdk.dir=C:/Users/<user name>/AppData/Local/Android/Sdk
 </details>
 
 Or let `tools/manage.py` do it the creator's way: it lists every add-on with its screenshot, shows which are on
-the TV, and installs, updates or removes one by running the add-on's own `install.sh` or `build-and-install.sh`
-(or the three steps above when it has none):
+the TV, and installs or updates one by running the add-on's own `install.sh` or `build-and-install.sh` (or the
+three steps above when it has none):
 ```bash
 tools/venv/bin/python -I tools/manage.py list addons
 TV_HOST=<tv ip> tools/venv/bin/python -I tools/manage.py status
 TV_HOST=<tv ip> tools/venv/bin/python -I tools/manage.py install weather
 ```
+
+To take one off, use the add-on's own `--uninstall` where it has one. `manage.py remove <add-on>` sends
+`pm uninstall <package>` and nothing else, so the app goes and whatever it set on the TV still points at it:
+six add-ons put something back first - the screensaver the TV had before it was installed (`haunted`,
+`koi-pond`, `news-screensaver`, `photo-screensaver`, `tatami`) or the service it added to the accessibility
+list (`sleep-timer`).
+```bash
+TV_HOST=<tv ip> addons/tatami/install.sh --uninstall
+TV_HOST=<tv ip> tools/venv/bin/python -I tools/manage.py remove weather
+```
+`tv-static`, `wake-app` and `startup-branding` take `--uninstall` as well; theirs is that same `pm uninstall`.
 
 ## Rules
 

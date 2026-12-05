@@ -86,9 +86,49 @@ invece il ripristino a quell'indirizzo, oppure sposta il record al nome che l'es
 indirizzo è una seconda TV che hai pulito con lo stesso elenco, i due record sono entrambi giusti e non c'è nulla
 di sbagliato.
 
+## Vedere il batch prima che parta
+
+Il ripristino stampa ogni comando con `$ ` mentre lo invia. Lo stesso batch si può stampare senza inviare
+nulla:
+
+```bash
+TV_HOST=192.168.1.50 tools/venv/bin/python -I tools/recovery.py --commands examples/<la tua tv>/debloat.txt
+```
+
+Stampa le righe `pm enable`, il `cmd package set-home-activity` che rimette la Home e le tre velocità di
+animazione. Non servono né la TV né un client ADB: l'indirizzo in `TV_HOST` serve solo a dare un nome al
+record, quindi senza di esso il comando si ferma e lo dice, invece di cercare sotto un nome che non può
+conoscere. È anche il modo di vedere prima il ripiego senza record descritto sopra: senza un record a
+quell'indirizzo il batch riattiva ogni pacchetto dell'elenco, e questo comando lo stampa e lo dice invece
+di inviarlo.
+
+## Cosa controlla il ripristino dopo
+
+Dopo il batch, `tools/restore.sh` rilegge la TV ed esce con 1 quando il ripristino non c'è davvero: un
+pacchetto che il piano riattiva ed è ancora disattivato per l'utente 0 (`Still disabled after the
+restore, although the plan enables them`), oppure una Home che risolve su un componente diverso da quello
+del record (`Home did not go back`). Ognuna di quelle righe finisce con il comando `tools/tv.py` che
+completa a mano quel pacchetto o quella Home. Una lettura che fallisce o non nomina alcun componente dice
+solo che il controllo non è potuto avvenire (`Could not check Home`), che non è la stessa cosa di un
+ripristino fallito.
+
+L'uscita 2 riguarda la riga di comando e non il ripristino: una parola che non è un elenco di debloat più
+l'eventuale pacchetto del launcher originale - un flag copiato da un altro script, un secondo elenco, una
+parola in più - e nulla è stato inviato alla TV.
+
 ## Cosa il ripristino lascia stare
 
 Lascia installato il nuovo launcher (toglilo da Impostazioni → App della TV se vuoi eliminarlo) e non conosce i
 pacchetti che hai disattivato fuori dall'elenco. Per tornare indietro più avanti, rilancia lo script di installazione:
 capisce da solo quale launcher disattivare anche quando la Home è ricaduta sul selettore di Android. Se la TV non è
 raggiungibile, anche la pagina Impostazioni → App della TV può riattivare i pacchetti.
+
+Anche lo screensaver non è nel record. Se hai scelto lo screensaver Clock
+([la pagina del launcher](launcher.md)), o le note di una cartella ti hanno detto di impostarne un altro, il ripristino
+lascia quella scelta com'è: il record contiene i pacchetti, il componente della Home e le tre scale di animazione, e
+nessun'altra impostazione. Se dopo togli il nuovo launcher, lo screensaver nomina ancora
+`com.gathin.tvhome/.ClockDream`, un'app che la TV non ha più: imposta quello che vuoi nelle impostazioni dello
+screensaver della TV, oppure via ADB con `settings put secure screensaver_components <component>` e
+`screensaver_default_component`. Lo stesso vale per qualunque altra cosa che hai cambiato a mano seguendo le note di
+una cartella, un formato surround o le etichette personalizzate degli ingressi per esempio: resta come l'hai
+impostata.

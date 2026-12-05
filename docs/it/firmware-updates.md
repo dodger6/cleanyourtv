@@ -106,3 +106,40 @@ con uscita 2 e non controlla nulla: un launcher che l'elenco disattiva non può 
 
 Gli elenchi che disattivano anche il servizio di aggiornamento non ricevono nessun aggiornamento. Per installarne uno,
 riattiva il servizio sulla TV, lascia che aggiorni, esegui `check.py --fix` e disattiva di nuovo il servizio.
+
+## Quando l'aggiornamento non parte
+
+Tutto quanto sopra dà per scontato che l'aggiornamento si installi. C'è un caso in cui non succede: la TV lo scarica,
+si riavvia e non si riaccende.
+
+Una segnalazione così, [#4619](https://github.com/Gathin23/cleanyourtv/issues/4619), su uno Xiaomi TV S Pro 100 Mini
+LED 2025 (MiTV-MFFU0, `finch`, firmware cinese `OS3.0.115.0.UFFMATV`, HyperOS 3) ripulito con
+`examples/xiaomi-mitv-mffu0/debloat.txt`, un elenco che lascia attivo il servizio di aggiornamento: l'OTA a HyperOS 4
+non è partita e la TV è tornata solo dopo aver cancellato i dati utente dalla recovery. La strada del proprietario, e
+la parte da mettere in conto, è un ripristino di fabbrica *prima* dell'aggiornamento: avvia la TV, ripristinala, poi
+aggiorna, e l'aggiornamento è andato a termine.
+
+La segnalazione non nomina nessun pacchetto e non porta log, quindi qui non si dice quale riga di un elenco l'abbia
+causato, né che l'abbia causato un elenco. Un `pm list packages` e il `logcat` di una TV che si comporta così sono il
+dato che risponde, e l'issue è il posto dove metterli.
+
+Un ripristino di fabbrica costa la pulizia oltre ai dati: tornano tutti i pacchetti, e un launcher installato da
+questo repo sparisce con loro, quindi va reinstallato e l'elenco riapplicato. Su questa TV significa anche
+ricompilarlo con l'application id della allowlist che descrive l'intestazione della cartella. Dove la TV risponde
+ancora via ADB dopo un aggiornamento fallito, `tools/restore.sh <elenco>` riporta il sistema indietro senza il menu di
+recovery, come descrive [la pagina del ripristino](restore.md).
+
+## Una versione di Android più recente
+
+La pulizia non cambia la versione: `tools/disable.sh` disattiva solo pacchetti e il launcher è un APK, quindi la TV
+resta sulla versione di Android che il suo firmware porta. Chi chiede se la TV può passare ad Android 8 o 9
+([#4625](https://github.com/Gathin23/cleanyourtv/issues/4625), un Realtek ATV su 7.1.1) sta chiedendo un firmware che
+il produttore deve pubblicare per quel modello esatto, e quello che chiedono la pagina di supporto o lo strumento di
+aggiornamento del produttore sono il modello e la stringa di build, che `tools/tv.py --probe` stampa. Nulla in questo
+repository flasha un firmware, e un elenco lascia in pace il servizio di aggiornamento salvo che la sua intestazione
+dica il contrario, quindi una TV che riceve ancora aggiornamenti li prende come sempre (vedi sopra).
+
+Su una TV precedente ad Android 8.0 (API 26) il launcher non si può installare affatto - il `minSdk` dell'APK è un
+limite di compilazione, non un'impostazione - mentre gli elenchi valgono ancora dove il firmware permette alla shell
+di disattivare i pacchetti. Il punto `INSTALL_FAILED_OLDER_SDK` della [Risoluzione dei problemi](../TROUBLESHOOTING.md)
+ha i due numeri da leggere prima di cambiare qualcosa.

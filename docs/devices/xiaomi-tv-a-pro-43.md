@@ -229,3 +229,77 @@ Miracast stayed enabled. Checked across two reboots on the day; this is not a cl
   same network connection, with no new authorisation prompt: with `tools/adbkey/` empty, `tools/tv.py` signs with
   the same `~/.android/adbkey`. The Play Store offers Nuvio as `com.nuvio.app` (not `com.nuvio.tv`) and Jellyfin
   as `org.jellyfin.androidtv`; it does not offer the Home Assistant app on this set ("not compatible").
+
+## The remote's buttons with no key helper bound (28 November 2026)
+
+Owner-reported retail model Xiaomi TV X Pro 43 (2025). Android reports `MiTV-MZTU0` / `river`, the model this
+page covers: Google TV 14, build `UKN1.240806.017` on the `V816.0.26` line (build
+`UKN1.240806.017.V816.0.26.6.2.6.URTMIXM`), board platform `merak` (MediaTek MT5896), 32-bit userspace. The goal was this launcher as Home with
+the YouTube button, Home, the Settings button and a held volume key all working. Everything below was checked
+with the real remote in one session on 28 November 2026; this is not a several-day validation, and no list is
+added here.
+
+- **With a key-filtering helper bound, a held volume key steps once per press and the Settings button
+  misbehaves**, as [#3360](https://github.com/Gathin23/cleanyourtv/issues/3360) describes. It was the same with
+  `InputKeyService`, with `HomeKeyService` and with a third-party button mapper, so this unit was set up with no
+  key-filtering helper bound at all.
+- **YouTube button:** `KEYCODE_BUTTON_3` (190) goes to launcherx's `GlobalKeyListener_Receiver`, so with
+  launcherx disabled and no helper it does nothing. Here launcherx stayed enabled and was kept out of the
+  background, and the button then worked as on the stock set:
+
+  ```sh
+  tools/tv.py 'cmd appops set com.google.android.apps.tv.launcherx RUN_ANY_IN_BACKGROUND ignore'
+  tools/tv.py 'cmd appops set com.google.android.apps.tv.launcherx RUN_IN_BACKGROUND ignore'
+  tools/tv.py 'cmd appops write-settings'
+  ```
+
+  `am set-standby-bucket com.google.android.apps.tv.launcherx restricted` was run as well, but
+  `am get-standby-bucket` read back `5` (exempt) later, so it is not counted as part of the setup.
+- **Settings button:** `KEYCODE_SETTINGS` (176) goes to `mitv.service`, which needs
+  `com.xiaomi.tvqs.overseas.y24` enabled. [The 75-inch list](../../examples/xiaomi-tv-a-pro-2026/debloat.txt)
+  disables that package as a quality-stats uploader, so a unit cleaned with it loses the Settings button until
+  `tools/tv.py 'pm enable com.xiaomi.tvqs.overseas.y24'` turns it back on.
+- **Home:** with launcherx enabled, the Home button opens Google TV's home on this firmware, even with this
+  launcher set as Home. A small accessibility service that filters no keys and reads no window content sends it
+  back. It hears only window events from launcherx and from this launcher, opens this launcher whenever Google
+  TV's home comes up (`.home.HomeActivity`, or its root `FrameLayout` changing with no window-state event),
+  leaves launcherx's other windows such as the Settings dashboard (`DashboardActivity` / `DashboardHandler`)
+  alone, and redirects at most once every 700 ms. On 28 November it ran as a separate helper app; the same logic
+  is `HomeRedirectService` in the
+  [Tordroid CleanYourTV fork](https://github.com/1tordroid/Tordroid-CleanYourTV/blob/main/launcher/app/src/main/java/com/gathin/tvhome/HomeRedirectService.java).
+  It is not part of this repo's launcher.
+- **Result:** the YouTube button, Home, a held Volume + or - and the Settings button all worked together. Google
+  TV's home can show for a moment after Home before this launcher comes up, and for a few seconds after a
+  restart, until Android has started the helper.
+- **Not tried on this unit:** this repo's own redirect, `HomeKeyService` with `stock_home_redirect` set to
+  launcherx and `key_filter` false, the route in
+  [A key helper is bound and a held remote button stopped repeating](../TROUBLESHOOTING.md#a-key-helper-is-bound-and-a-held-remote-button-stopped-repeating).
+  Its Home-key fallback needs key filtering ([#2779](https://github.com/Gathin23/cleanyourtv/issues/2779)).
+- **Undo:** set the two app-ops back to `default`, run `cmd appops write-settings` again, and switch the helper
+  off in Settings > Accessibility.
+
+## A 43-inch unit that reports `MiTV-MZTU1` (29 November 2026)
+
+Another 43-inch owner report ([#4635](https://github.com/Gathin23/cleanyourtv/issues/4635)) does not carry the
+identity the rest of this page describes: its Android model is `MiTV-MZTU1`, not `MiTV-MZTU0` / `river`, and
+its build is `UKN1.240806.017.V816.0.26.6.8.3.UZTMBTV` on Android TV 14. Model and build are the ones
+[issue #3368](https://github.com/Gathin23/cleanyourtv/issues/3368) diagnosed on a 55-inch A Pro 2026
+(`stepup`, MediaTek MT5873, the same build string), so what these sets share is the retail name and the
+`V816.0.26.6.8.3` firmware line, not the panel, the board or the chip.
+
+On that unit [the 2026 list](../../examples/xiaomi-tv-a-pro-2026/debloat.txt) was applied with
+`tools/disable.ps1`, after which the set detected no USB device at all, and `tools/restore.ps1` on the same
+list did not bring the port back. That is the trap
+[TROUBLESHOOTING](../TROUBLESHOOTING.md#working-on-the-tv) covers under **"USB devices go dead while USB
+debugging is on"**: this build's `/vendor/etc/init/hw/init.common.usb.rc` loads the dual-role `mtu3` controller
+as a gadget whenever `persist.sys.usb.config=adb`, and as a host only at `none`, so ADB and a USB host port
+cannot both be on; #3368 found the port still dead after re-enabling every package that set's list had
+disabled. The three packages his report names as disabled - `com.iwedia.tvinput`,
+`com.mediatek.dtv.tvinput.isdbtuner` and `com.mediatek.dtv.tvinput.atsctuner` - are the ones the list's own
+header records as already off at the factory, not lines it switches off.
+
+The report carries no `getprop persist.sys.usb.config`, no kernel-log `mtu3_dev_en` line, no `/dev/bus/usb`
+listing and no `dumpsys usb | grep host_connected` from that set, so its board is identified by model and
+build here, and the USB behaviour above is the build's known one rather than a reading taken on his unit. No
+list is added for `MiTV-MZTU1`, and the warning further up holds in this direction too: a shared retail name
+does not make the hardware interchangeable.

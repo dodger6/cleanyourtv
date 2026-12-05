@@ -69,13 +69,24 @@ def front_pages(root=ROOT):
     return sorted(p for p in root.glob("README*.md") if p.is_file())
 
 
+# Ukrainian inflects the noun by the number: 1, 21, 31 мова; 2-4, 22-24, 32-34 мови; 5-20, 25-30 мов.
+# tools/gen_tables.py writes the right form for the count, so a page at 32 says `мови`; read every form
+# as the one word the table carries, or adding a language fails this file on a correct page.
+SAME_WORD = {"мови": "мова", "мов": "мова"}
+
+
 def rows(text):
     """[(number, word)] for every `| **N word** |` row on a page, in page order."""
-    return [(int(m.group(1)), m.group(2).strip()) for m in ROW.finditer(text)]
+    return [(int(m.group(1)), SAME_WORD.get(w, w))
+            for m in ROW.finditer(text) for w in [m.group(2).strip()]]
 
 
 def claimed(text, word):
-    """The number the page states in its `<word>` row, or None when it states none."""
+    """The number the page states in its `<word>` row, or None when it states none.
+
+    The first one, when a page states the row more than once - that is a page contradicting itself
+    rather than one this reader can settle, and test_no_page_states_the_count_twice is the check for it.
+    """
     for number, label in rows(text):
         if label == word:
             return number
@@ -106,6 +117,27 @@ class LanguageCountTest(unittest.TestCase):
                     f"{name} says {stated} languages and the launcher ships {shipped}: "
                     f"`tools/gen_tables.py` writes the five pages in its TRANSLATIONS map and nothing "
                     f"writes this one, so its row moves by hand")
+
+    def test_no_page_states_the_count_twice(self):
+        """One row per page: a bump moves the row, it does not add a second one.
+
+        The Hungarian folder landed in Round BL (de060052b) and the bump was written as a new row above
+        the Themes row on the six hand-kept pages, leaving the old one below it: README.el, .es, .fr, .he,
+        .pt-BR and .uz each stated `| **32 ...** |` and then `| **31 ...** |` in the same table. claimed()
+        reads the first, so the suite stayed green while every one of those pages offered a reader two
+        numbers for the same thing, one of them a language short.
+        """
+        for name, word in sorted(LANG_ROW.items()):
+            page = ROOT / name
+            if not page.is_file():
+                continue  # the first test names the page that is gone
+            stated = [number for number, label in rows(page.read_text(encoding="utf-8"))
+                      if label == word]
+            with self.subTest(page=name):
+                self.assertEqual(
+                    len(stated), 1,
+                    f"{name} states the language count {len(stated)} times ({stated}): a language added "
+                    f"moves that page's one `| **N {word}** |` row, it does not add another beside it")
 
     def test_the_table_covers_every_page_that_states_it_in_one_of_these_words(self):
         """A page that copies a label this file knows is read, not left outside it.
@@ -165,6 +197,13 @@ class TheReader(unittest.TestCase):
                 "oʻngdan chapga joylashuv |")
         self.assertEqual(31, claimed(text, "til"))
         self.assertIsNone(claimed(text, "dil"))
+
+    def test_every_ukrainian_plural_is_read(self):
+        """31 мова, 32 мови and 35 мов are the same row: the noun follows the number."""
+        for number, word in ((31, "мова"), (32, "мови"), (35, "мов")):
+            with self.subTest(word=word):
+                text = f"| **{number} {word}** | Мова лончера відповідає мові телевізора |"
+                self.assertEqual(number, claimed(text, "мова"))
 
     def test_a_step_row_is_not_a_language_row(self):
         text = "| **1. On the TV** | Settings → About → press OK on **Build** seven times |"
