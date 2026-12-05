@@ -4,7 +4,7 @@
 
 [Torna al README](../../README.it.md#cosa-offre-il-launcher)
 
-Una piccola schermata Home nativa per Android TV: **circa 572 KB**, Java semplice, pensata per TV con 1 GB di RAM.
+Una piccola schermata Home nativa per Android TV: **circa 575 KB**, Java semplice, pensata per TV con 1 GB di RAM.
 Niente sfocature, niente video, nessun permesso di rete, nessun servizio in background. Questa pagina ha i dettagli che il
 README omette: impostazioni, lingue, tasti del telecomando e come compilarlo da soli. Ogni chiave che un tema può
 impostare è in [`themes/README.md`](../../themes/README.md#keys) (in inglese), e gli interruttori facoltativi con le loro
@@ -23,6 +23,24 @@ apparecchio simile).
 Servono JDK 17 e Android SDK platform 34. Su macOS: `brew install openjdk@17 android-commandlinetools` e
 `sdkmanager "platforms;android-34" "build-tools;34.0.0"`. Su Linux lo script di installazione trova
 `~/Android/Sdk` e il `java` nel tuo PATH.
+
+La compilazione legge una sola proprietà di progetto, `launcherApplicationId`
+([`launcher/app/build.gradle`](../../launcher/app/build.gradle)), e risponde `com.gathin.tvhome` quando non le
+viene passata. Esiste perché alcuni firmware accettano come Home solo un nome di pacchetto che hanno in
+elenco, quindi quegli apparecchi si compilano con un altro id: `com.ts.launcher` su uno Xiaomi del mercato
+cinese, `com.coocaa.cleanhome` su un Coocaa. `launcher/build-and-install.sh` compila e installa l'id
+predefinito, e accetta anche l'altro da sé:
+`LAUNCHER_APPLICATION_ID=com.ts.launcher launcher/build-and-install.sh`
+(il gemello PowerShell ha `-LauncherApplicationId`) compila l'APK sotto quell'id e lo indirizza nei passi
+successivi - il controllo di avvio, il passaggio di Home, le concessioni di accessibilità - al posto del
+predefinito. È opt-in e senza rilevamento automatico: l'elenco è una proprietà del launcher installato, quindi
+nulla distingue in anticipo uno Xiaomi cinese da uno globale. Le classi non seguono l'id, quindi il componente
+si legge `com.ts.launcher/com.gathin.tvhome.MainActivity`, e gli script scrivono la classe per esteso quando i
+due nomi differiscono. Compilare fuori dallo script funziona ancora:
+`./gradlew assembleRelease -PlauncherApplicationId=<id>` lascia l'APK in
+`launcher/app/build/outputs/apk/release/app-release.apk`. Le [note sui dispositivi](../devices/) e la
+[Risoluzione dei problemi](../TROUBLESHOOTING.md) (entrambe in inglese) dicono quale id vuole ciascuno di
+quegli apparecchi.
 
 ## Configurazione
 
@@ -49,6 +67,13 @@ Fai clic su **Impostazioni** per le impostazioni della TV. Tieni premuto OK per 
   `tile_menu` (attivo di serie dalla 3.3), tenendo premuto OK su un riquadro si ha **Sposta**, che prende subito quell'app.
 - **Riavvia…** mentre `HomeKeyService` è in esecuzione, che apre il menu di accensione del sistema (un launcher non può
   riavviare la TV da solo).
+
+**Il menu del riquadro.** Con `tile_menu` (attivo di serie dalla 3.3), tenendo premuto OK su un riquadro - o premendo il
+tasto Menu del telecomando - si apre un piccolo menu: **Aggiungi al dock** su un riquadro fuori dal dock,
+**Sostituisci con un'altra app** su uno che ne fa già parte (entrambi con `dock_row`), poi **Sposta**, **Rimuovi da
+Home** (con la libreria app) e **Info app** dove il firmware ha quella pagina. Aggiungi al dock chiede un posto nel dock
+e ci mette l'app; Sostituisci chiede invece l'app, e le due si scambiano di posto. Indietro torna un passo indietro, e
+dal primo passo esce dal menu. Un posto vuoto nel dock non ha menu.
 
 La pagina del launcher ha queste righe, dall'alto in basso:
 
@@ -125,12 +150,14 @@ tools/tv.py 'settings put secure screensaver_components com.gathin.tvhome/.Clock
 - Un prefisso `hold:` su una voce di `app_keys` dà a quel tasto una seconda app: una pressione normale apre l'app senza
   prefisso, tenendolo premuto mezzo secondo si apre quella con `hold:` (per codice del tasto o `hold:scan:...`). Una voce
   può nominare un'attività (`pacchetto/.Attivita`), come la barra rapida di un add-on, invece della voce di avvio
-  dell'app. Un prefisso `front:` stabilisce cosa apre un tocco mentre l'app di quel tasto è già in primo piano
-  (solo `HomeKeyService`).
+  dell'app. Un prefisso `front:` stabilisce cosa apre un tocco mentre l'app di quel tasto è già in primo piano.
+  Richiede `HomeKeyService` collegato (`HOME_KEY_SERVICE=1`); `InputKeyService` lo segue allora.
 - Al posto di un'app, una voce di `app_keys` può nominare un'azione: `back`, `home`, `recents`, `mute`, `sleep`
   (standby, Android 9 e successivi), `screensaver`, `settings`, `wifi`, `library` (Home con la libreria app aperta, per
   il tasto App di un telecomando; richiede `app_library`) oppure `ignore` (il tasto non fa nulla), così un tasto colorato
-  libero può mettere la TV in muto o, tenuto premuto, in standby.
+  libero può mettere la TV in muto o, tenuto premuto, in standby. `action:<intent action>` avvia quell'azione di
+  intent, per una schermata del produttore che si chiude da sola se non la si apre così, come il pannello
+  immagine di TCL (`action:android.settings.DISPLAY_SETTINGS`).
 - `HOME_KEY_SERVICE=1` sistema anche le chiavette il cui tasto Home invia ALL_APPS, e apre le Impostazioni dal tasto
   **ingranaggio** del telecomando, anche se Android non lo assegna (codici di scansione o dei tasti in config.xml).
 - Con `settings_key_panel` l'ingranaggio apre un [piccolo pannello di impostazioni rapide](../quick-settings-panel.jpg)
