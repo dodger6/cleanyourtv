@@ -36,11 +36,16 @@ and that button would open nothing. A list of `"package=value"` entries (`app_la
 `launch_actions`) is read one entry at a time too: Config.packageMap() keeps only an entry with a package before
 the '=' and a value after it, so an entry without both halves is refused rather than written as one the tile never
 reads, and so is an `app_banners` name the launcher cannot draw: AppAdapter.bundledBanner() answers null for anything
-but a `banner_*` drawable this checkout ships, so `com.netflix.ninja=magenta` is a banner the theme says is set and
-the tile never shows. The two keys the Inputs menu reads a vendor number out of are read the same way:
+bad drawable this checkout ships, so `com.netflix.ninja=magenta` is a banner the theme says is set and
+the tile never shows; a `launch_actions` value of `input:` or `view:` with nothing after the prefix is
+refused too, since LaunchActions.inputId() and viewUri() answer null for an empty tail and the tile falls back
+to its normal launch. The two keys the Inputs menu reads a vendor number out of are read the same way:
 `input_sources` entries one at a time, since InputSources.mapped() skips an entry it cannot match to an input id,
 and `source_panel_extra` as the `"name=value"` pair openSourcePanel() sends, since a value without a name or a
-whole number before the '=' sends no extra at all. A `wallpaper_moods` object is read group by group for the same
+whole number before the '=' sends no extra at all. A `race_calendar` list is read race by race and session by
+session, because Config.raceCalendar() drops a race without a sessions array, a session with no name, and a
+session whose start java.time.Instant.parse() throws on, so a hand-edited calendar would lose that weekend with
+no word on the TV. A `wallpaper_moods` object is read group by group for the same
 reason: Config.moods() walks WallpaperMood.ALL's morning, evening and night and keeps only a name
 ThemeFiles.collectionImage() accepts, and WallpaperMood.select() answers a group holding none of the collection's
 pictures with the whole collection, so a group named anything else, an empty group, and a name this theme does not
@@ -197,6 +202,10 @@ def find(name, root=ROOT):
 # The Keys-table cell of a colour a theme names: `background_color` and `accent_color`. Its two readers are
 # parsers of their own rather than Config.string(), which is why a value can be a String and still be dropped.
 COLOUR_CELL = "#RRGGBB"
+# android.graphics.Color.parseColor() lowercases a name, then looks it up in this fixed map.
+ANDROID_COLOUR_NAMES = ("black", "darkgray", "gray", "lightgray", "white", "red", "green", "blue", "yellow",
+                        "cyan", "magenta", "aqua", "fuchsia", "darkgrey", "grey", "lightgrey", "lime", "maroon",
+                        "navy", "olive", "purple", "silver", "teal")
 
 
 def declared_kind(item):
@@ -295,8 +304,37 @@ APP_KEYS = "list of strings"
 # both hand over the whole list, and the entry that wins is the one the owner wrote last.
 APP_KEY_NUMBER = re.compile(r"[0-9]{1,6}")
 APP_KEY_NAME = re.compile(r"KEYCODE_[A-Z0-9_]+")
-APP_KEY_WORDS = ("back", "home", "recents", "mute", "sleep", "screensaver", "settings", "wifi", "library", "ignore")
+APP_KEY_WORDS = ("back", "home", "recents", "mute", "sleep", "screensaver", "settings", "wifi", "library", "ignore", "notifications")
 PACKAGE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+")
+
+# Four string keys carry the package name of an installed app: live_tv_package (the Live TV app the button opens),
+# vpn_app (the app the network pill opens), game_day (the add-on whose provider publishes the games) and
+# stock_home_redirect (the stock launcher sent back Home when the firmware revives it). Config.string() trims each
+# with Java's trim(), and the launcher then hands the name to PackageManager:
+#
+#     MainActivity.liveTvIntent()          getLeanbackLaunchIntentForPackage(liveTvPkg)       // null for a bad name
+#     MainActivity.vpnAppIntent()          getLeanbackLaunchIntentForPackage(vpnApp)          // then the launch one
+#     GameDay.create()                     pm.getApplicationInfo(pkg.trim(), ...)             // NameNotFoundException
+#     HomeKeyService                       new Intent(Intent.ACTION_MAIN)...setPackage(config.stockHomeRedirect)
+#
+# None of them has a word for a value that is not a package name - a display name like "NordVPN" or "Google TV" - so
+# the lookup finds no app and the feature simply does nothing while set reports the key as written. The empty
+# string is the documented off for all four and is kept, as package_pair_problem() keeps refusing a left half that
+# is not a package name.
+PACKAGE_NAME_KEYS = ("live_tv_package", "vpn_app", "game_day", "stock_home_redirect")
+# What java.lang.String.trim() removes - the characters up to U+0020, as Config.string() trims these values.
+JAVA_SPACE = "".join(map(chr, range(33)))
+
+
+def package_name_problem(value):
+    """Why the launcher would find no app for this value, or None."""
+    text = value.strip(JAVA_SPACE)
+    if not text:
+        return None
+    if not PACKAGE_NAME.fullmatch(text):
+        return (f"{value!r} is not a package name, so the launcher looks up a package no app has - a package "
+                f"name has a dot and only letters, digits and underscores, like com.nordvpn.android")
+    return None
 
 
 def app_key_problem(entry):
@@ -308,19 +346,19 @@ def app_key_problem(entry):
         return "an empty entry, which stringList() drops"
     for prefix in ("hold:", "front:"):
         if text.startswith(prefix):
-            text = text[len(prefix):].strip()
+            text = java_trim(text[len(prefix):])
             break
     if ":" not in text:
         return f"{entry!r} has no colon, so RemoteKeys finds no key in it"
     # parseAppScancodes() trims the word before the first colon, so "scan :490:a.b" is a scancode too.
-    if text.partition(":")[0].strip() == "scan":
+    if java_trim(text.partition(":")[0]) == "scan":
         parts = text.split(":", 2)
-        if len(parts) != 3 or not parts[2].strip():
+        if len(parts) != 3 or not java_trim(parts[2]):
             return f"{entry!r} names a scancode but nothing it opens"
-        code, target, label = parts[1].strip(), parts[2].strip(), "scancode"
+        code, target, label = java_trim(parts[1]), java_trim(parts[2]), "scancode"
     else:
         key, _, rest = text.partition(":")
-        code, target, label = key.strip(), rest.strip(), "keycode"
+        code, target, label = java_trim(key), java_trim(rest), "keycode"
         if not target:
             return f"{entry!r} names a keycode but nothing it opens"
     if not APP_KEY_NUMBER.fullmatch(code):
@@ -347,25 +385,27 @@ def app_key_target_problem(entry, target):
     if target in APP_KEY_WORDS or target == "inputs":
         return None
     if target.startswith("input:"):
-        if target[len("input:"):].strip():
+        if java_trim(target[len("input:"):]):
             return None
         return f"{entry!r}: input: names no input id"
     if target.startswith("guide:"):
-        package = target[len("guide:"):].strip()
+        package = java_trim(target[len("guide:"):])
         if PACKAGE_NAME.fullmatch(package):
             return None
         return f"{entry!r}: guide: takes the Live TV app's package (guide:com.tcl.tv), not {package!r}"
     if target.startswith("action:"):
         # An intent action is a dotted name like a package; a bare word has no activity to answer it.
-        action = target[len("action:"):].strip()
+        action = java_trim(target[len("action:"):])
         if PACKAGE_NAME.fullmatch(action):
             return None
         return (f"{entry!r}: action: takes an intent action (action:android.settings.DISPLAY_SETTINGS), "
                 f"not {action!r}")
     package, slash, activity = target.partition("/")
-    if slash and not activity.strip():
+    if slash and not java_trim(activity):
         return f"{entry!r}: {target!r} names no activity after the slash"
-    if PACKAGE_NAME.fullmatch(package.strip()):
+    if slash and "/" in activity:
+        return f"{entry!r}: {target!r} names an activity with another slash"
+    if PACKAGE_NAME.fullmatch(java_trim(package)):
         return None
     words = ", ".join(APP_KEY_WORDS)
     return (f"{entry!r}: {target!r} is nothing the launcher opens - a package name has a dot "
@@ -418,8 +458,8 @@ def package_pair_problem(values):
             return f"{entry!r} names no package before the '=', so packageMap() skips it"
         if not value.strip():
             return f"{entry!r} names a package but nothing to set for it, so packageMap() skips it"
-        if not PACKAGE_NAME.fullmatch(package.strip()):
-            return (f"{entry!r}: {package.strip()!r} is not a package name, so the entry is looked up as one "
+        if not PACKAGE_NAME.fullmatch(java_trim(package)):
+            return (f"{entry!r}: {java_trim(package)!r} is not a package name, so the entry is looked up as one "
                     f"and no app answers it")
     return None
 
@@ -448,6 +488,46 @@ def bundled_banners(root=ROOT):
     return sorted(names)
 
 
+# LaunchActions.java reads two prefixes out of a launch_actions value, and both answer null when the tail is
+# empty after trim():
+#
+#     static String inputId(String action) {
+#         if (action == null || !action.startsWith("input:")) return null;
+#         String id = action.substring(INPUT_PREFIX.length()).trim();
+#         return id.isEmpty() ? null : id;
+#     }
+#     static String viewUri(String value) {
+#         if (value == null || !value.startsWith("view:")) return null;
+#         String uri = value.substring(VIEW_PREFIX.length()).trim();
+#         return uri.isEmpty() ? null : uri;
+#     }
+#
+# packageMap() has already trimmed the right half, so `com.x=input:` or `com.x=view:   ` is a value the launcher
+# answers null for: the tile (or top-bar button) falls back to the app's normal launch while the theme says the
+# action is set. Any other value is an intent action, which stays free text.
+LAUNCH_ACTION_PREFIXES = (("input:", "input id", "inputId()"), ("view:", "URI", "viewUri()"))
+
+
+def launch_action_problem(values):
+    """The first launch_actions value whose input: or view: prefix names nothing, or None.
+
+    A pair package_pair_problem() has already refused is not read here: an entry with no '=' or an empty half
+    never reaches the map, so its value is never read by LaunchActions either.
+    """
+    for entry in values:
+        if not isinstance(entry, str):
+            continue
+        text = entry.strip()
+        if "=" not in text:
+            continue
+        value = text.partition("=")[2].strip()
+        for prefix, what, reader in LAUNCH_ACTION_PREFIXES:
+            if value.startswith(prefix) and not value[len(prefix):].strip():
+                return (f"{entry!r} gives `{prefix}` with no {what} after it, and LaunchActions.{reader} answers "
+                        f"null for an empty one, so the tile keeps its normal launch")
+    return None
+
+
 def banner_problem(values, root=ROOT):
     """The first app_banners entry whose banner name the launcher cannot draw, or None.
 
@@ -461,7 +541,7 @@ def banner_problem(values, root=ROOT):
         text = entry.strip()
         if "=" not in text:
             continue
-        name = text.partition("=")[2].strip()
+        name = java_trim(text.partition("=")[2])
         if not name:
             continue
         if not name.startswith("banner_"):
@@ -471,6 +551,19 @@ def banner_problem(values, root=ROOT):
             return (f"{entry!r} names {name!r}, which is not a drawable the launcher ships "
                     f"({', '.join(have) if have else 'none'}), so the tile keeps the art it had")
     return None
+
+
+# java.lang.String.trim() removes only the characters up to U+0020. Python's str.strip() also removes U+00A0 and
+# other Unicode spaces, so a half padded with a no-break space reads as trimmed here while the launcher's
+# readers keep the padding: `190:\u00a0com.foo` or `HW5=\u00a023` is accepted by str.strip() and skipped by
+# RemoteKeys / answered null by InputSources.mapped(), which both trim with Java's rule. The validators read
+# the text the launcher will see, so a value padded with those characters is refused like any other malformed one.
+JAVA_TRIM_CHARS = "".join(map(chr, range(33)))
+
+
+def java_trim(text):
+    """What java.lang.String.trim() leaves: the string without the characters up to U+0020."""
+    return text.strip(JAVA_TRIM_CHARS)
 
 
 # The half of a value both Inputs-menu readers hand to Integer.parseInt(), after the '='. Java's parse takes an
@@ -510,13 +603,16 @@ def input_source_problem(values):
         equals = text.find("=")
         if equals < 0:
             return f"{entry!r} has no '=', so mapped() skips it and the row is not mapped"
-        left = text[:equals].strip()
-        right = text[equals + 1:].strip()
+        left = java_trim(text[:equals])
+        right = java_trim(text[equals + 1:])
         if not left:
             return f"{entry!r} has nothing before its '=', so mapped() skips it and the row is not mapped"
         if "/" in left:
             return (f"{entry!r} names {left!r}, and mapped() compares that half with an input id's last part - "
                     f"the text after its '/', such as `HW5` - so this entry matches no input")
+        if left != left.strip():
+            return (f"{entry!r} names {left!r}, which still carries a space after Java's trim(), and mapped() "
+                    f"compares that half with an input id's last part like `HW5` - so this entry matches no input")
         if right != "-" and not whole_number(right):
             return (f"{entry!r} gives {right!r} after the '=', which is neither `-` (hide the input) nor a whole "
                     f"number mapped() can send, so it answers null and the row is not mapped")
@@ -524,6 +620,69 @@ def input_source_problem(values):
             return (f"{entry!r} names {left!r} a second time, and mapped() returns on the first entry for an "
                     f"input, so this one is never read")
         seen[left] = text
+    return None
+
+
+# Config.raceCalendar() reads a theme's race_calendar one race and one session at a time and leaves out what it
+# cannot read, without a word:
+#
+#     JSONObject r = list.optJSONObject(i);
+#     JSONArray sessions = r == null ? null : r.optJSONArray("sessions");
+#     if (sessions == null) continue;
+#     ...
+#     String name = s.optString("name", "").trim();
+#     try {
+#         if (!name.isEmpty()) parsed.add(new RaceWeekend.Session(name, java.time.Instant.parse(s.optString("start", ""))));
+#     } catch (java.time.format.DateTimeParseException ignored) {}
+#     ...
+#     if (!parsed.isEmpty()) races.add(...)
+#
+# so a race that is not an object or has no sessions array, a session that is not an object, has an empty name or
+# a start Instant.parse() throws on, and a race left with no session at all are dropped: the panel never shows
+# that weekend (12 hours before its first session, then 4 hours after the race, themes/README.md) while set
+# reports the calendar as written.
+#
+# Instant.parse() reads the ISO-8601 instant form - a date, 'T', a time, an optional fraction of up to nine
+# digits, then Z (an offset like +02:00 throws on Android 8, the launcher's minSdk, and reads on newer releases,
+# so it is not refused here) - and does not trim the string.
+INSTANT_TEXT = re.compile(r"(\d{4}-\d{2}-\d{2})[Tt](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d{1,9})?([Zz]|[+-]\d{2}:\d{2})")
+
+
+def instant_problem(text):
+    """Why java.time.Instant.parse() would throw for a session start, or None."""
+    if not isinstance(text, str):
+        return f"{text!r} is not a string, and optString() turns it into text Instant.parse() throws on"
+    m = INSTANT_TEXT.fullmatch(text)
+    if not m:
+        return (f"{text!r} is not an instant like 2026-10-23T17:30:00Z, the only form Instant.parse() reads")
+    try:
+        datetime.date.fromisoformat(m.group(1))
+    except ValueError:
+        return f"{text!r} is not a day on the calendar"
+    if int(m.group(2)) > 23 or int(m.group(3)) > 59 or (m.group(4) and int(m.group(4)) > 59):
+        return f"{text!r} is not a time of day"
+    return None
+
+
+def race_calendar_problem(values):
+    """The first race_calendar entry Config.raceCalendar() leaves out, or None."""
+    for number, race in enumerate(values, 1):
+        if not isinstance(race, dict):
+            return f"race {number} is {race!r}, which optJSONObject() answers null for"
+        sessions = race.get("sessions")
+        if not isinstance(sessions, list):
+            return f"race {number} has no sessions array, so Config skips the race"
+        if not sessions:
+            return f"race {number} has an empty sessions array, so Config leaves the race with no session"
+        for index, session in enumerate(sessions, 1):
+            if not isinstance(session, dict):
+                return f"race {number}'s session {index} is {session!r}, which optJSONObject() answers null for"
+            name = session.get("name")
+            if name is None or (isinstance(name, str) and not name.strip("".join(map(chr, range(33))))):
+                return f"race {number}'s session {index} has no name, so Config drops it"
+            problem = instant_problem(session.get("start", ""))
+            if problem:
+                return f"race {number}'s session {index} ({name!r}): {problem}"
     return None
 
 
@@ -542,18 +701,21 @@ def panel_extra_problem(text):
     all: the panel opens without the command the theme names (Coocaa OS's `control_center_command=100`). The
     built-in default is the empty string, which is kept.
     """
-    value = text.strip()
+    value = java_trim(text)
     if not value:
         return None
     equals = value.find("=")
     if equals <= 0:
         return (f"{text!r} has no name before a '=', and openSourcePanel() sends an extra only when there is "
                 f"one, so the panel opens without it")
-    name = value[:equals].strip()
-    number = value[equals + 1:].strip()
+    name = java_trim(value[:equals])
+    number = java_trim(value[equals + 1:])
     if not name:
         return (f"{text!r} has no name before its '=', and openSourcePanel() sends an extra only when there is "
                 f"one, so the panel opens without it")
+    if name != name.strip():
+        return (f"{text!r}: the name before the '=' still carries a space Java's trim() keeps, so the panel "
+                f"would receive the extra under {name!r} instead of the name written")
     if not whole_number(number):
         return (f"{text!r} gives {number!r} after the '=', and openSourcePanel() catches the NumberFormatException "
                 f"a half that is not a whole number throws, so it sends no extra at all")
@@ -604,9 +766,9 @@ def moods_problem(value, folder):
             return (f"the group {mood!r} is empty, and WallpaperMood.select() answers an empty group with the "
                     f"whole collection, so the group would change nothing")
         for name in names:
-            if not isinstance(name, str) or not name.strip():
+            if not isinstance(name, str) or not java_trim(name):
                 return f"the group {mood!r} holds {name!r}, which is not a picture name"
-            name = name.strip()   # moods() trims every name it reads
+            name = java_trim(name)   # moods() trims every name it reads, with Java's rule
             if name.startswith(".") or not MOOD_PICTURE.fullmatch(name):
                 return (f"the group {mood!r} names {name!r}, which ThemeFiles.collectionImage() refuses (a "
                         f".jpg, .jpeg, .png or .webp name, and no leading dot), so Config.moods() drops it")
@@ -669,8 +831,8 @@ def colour_value(key, text):
     Festival.parseColor() is `if (!t.matches("#[0-9A-Fa-f]{6}")) return 0;`: accent_color reads six hex digits
     and nothing else, and 0 means the skin's own accent (diya gold, pumpkin for halloween).
 
-    A value with no '#' is handed back for Color.parseColor()'s own table of names (black, red, ...), which
-    set does not carry: accent_color refuses it because Festival.parseColor() reads no name at all.
+    A value with no '#' has to be in Color.parseColor()'s own table of names (black, red, ...);
+    accent_color refuses every name because Festival.parseColor() reads none at all.
     """
     value = text.strip()
     digits = value[1:] if value.startswith("#") else None
@@ -683,7 +845,14 @@ def colour_value(key, text):
         return value
     # background_color, the other half of the cell: Config.color() and Color.parseColor().
     if digits is None:
-        return value
+        if value.lower() in ANDROID_COLOUR_NAMES:
+            return value
+        if not value:
+            sys.exit("background_color takes #RRGGBB or an Android colour name, so an empty string cannot be "
+                     "read by Color.parseColor() and would stop Config.load(). Nothing was written or pushed.")
+        sys.exit(f"background_color takes #RRGGBB or an Android colour name, so {text!r} is not one "
+                 f"Color.parseColor() reads. Config.color() would keep the colour the theme already had. "
+                 f"Nothing was written or pushed.")
     if not re.fullmatch(r"[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8}", digits):
         sys.exit(f"background_color takes {COLOUR_CELL}, so {text!r} is not one the launcher keeps: "
                  f"Color.parseColor() cannot read it and Config.color() keeps the colour the theme already had, "
@@ -699,7 +868,7 @@ def colour_value(key, text):
 def festival_until_problem(value):
     """Why Festival.parse() would turn the skin off for this end date, or None."""
     # Java's trim() drops only characters up to U+0020, so a no-break space stays and fails the parse.
-    text = value.strip("".join(map(chr, range(33))))
+    text = java_trim(value)
     if not text:
         return None
     # fromisoformat() alone also takes 20261130 and 2026-W48-1, which LocalDate.parse() rejects.
@@ -709,6 +878,30 @@ def festival_until_problem(value):
         datetime.date.fromisoformat(text)
     except ValueError:
         return f"{value!r} is not a day on the calendar"
+    return None
+
+
+# LauncherLocale.parse() reads the locale key with its own pattern and answers null for anything else:
+#
+#     private static final Pattern TAG = Pattern.compile("[a-z]{2,3}(-[A-Za-z0-9]{1,8})*");
+#     if (tag == null || !TAG.matcher(tag.trim()).matches()) return null;
+#
+# and wrap() leaves the TV's own language on null. So `VI` (a capitalised language), `vi_VN` (an underscore) or
+# `English` is a locale set reports as written that changes nothing on the TV. The subtags stay free - "pt-BR",
+# "sr-Latn" and "ar-EG-u-nu-latn" all match the pattern - and the empty string is the documented default, which
+# follows the TV.
+LOCALE_TAG = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{1,8})*")
+
+
+def locale_problem(value):
+    """Why LauncherLocale.parse() would leave the TV's language instead of this tag, or None."""
+    # Config.string() and parse() trim with Java's trim(), which stops at U+0020.
+    text = value.strip("".join(map(chr, range(33))))
+    if not text:
+        return None
+    if not LOCALE_TAG.fullmatch(text):
+        return (f"{value!r} is not a language tag parse() reads: a lowercase two- or three-letter language, "
+                f"then optional subtags of 1 to 8 letters or digits, such as vi, pt-BR or ar-EG-u-nu-latn")
     return None
 
 
@@ -737,6 +930,14 @@ def value_as(key, item, text):
         else:
             # A string key is read as a String only, so `set greeting_name 42` means the text 42, not a number.
             value = enum_value(key, parsed if isinstance(parsed, str) else text)
+        if key in INTENT_KEYS:
+            # These four keys become an Intent's action or component; a value neither shape can resolve leaves
+            # the TV with nothing while set reports the key as written.
+            problem = intent_problem(key, value)
+            if problem:
+                sys.exit(f"{key} takes {INTENT_KEYS[key]}, and {problem}. The launcher builds an Intent from "
+                         f"this value, so it would carry nothing the TV can resolve. Nothing was written or "
+                         f"pushed.")
         if key == "festival_until":
             problem = festival_until_problem(value)
             if problem:
@@ -744,7 +945,7 @@ def value_as(key, item, text):
                          f"festival skin off for a date it cannot read. Nothing was written or pushed.")
         # Festival.parse(): Java trim() (characters up to U+0020), lowercase, then length() in UTF-16 units.
         if key in ("festival", "seasonal_skin") and len(
-                value.strip("".join(map(chr, range(33)))).lower().encode("utf-16-le")) // 2 > 40:
+                java_trim(value).lower().encode("utf-16-le")) // 2 > 40:
             sys.exit(f"{key} takes a name of at most 40 characters, and {value!r} is longer. Festival.parse() "
                      f"returns no skin for a longer name, so the festival would be off. Nothing was written or "
                      f"pushed.")
@@ -752,6 +953,12 @@ def value_as(key, item, text):
             problem = panel_extra_problem(value)
             if problem:
                 sys.exit(f"{key} takes {item.get('type')}, and {problem}. Nothing was written or pushed.")
+        if key == "locale":
+            problem = locale_problem(value)
+            if problem:
+                sys.exit(f"{key} takes a language tag, and {problem}. LauncherLocale.parse() answers null such "
+                         f"a tag, so the launcher would keep the TV's own language. Nothing was written or "
+                         f"pushed.")
         return value
     try:
         parsed = json.loads(text)
@@ -784,7 +991,7 @@ def value_as(key, item, text):
         # Refuse before writing or pushing, rather than reporting a partly applied list.
         # Java trim() removes only characters up to U+0020, unlike Python str.strip().
         for index, entry in enumerate(parsed, 1):
-            if not isinstance(entry, str) or not entry.strip("".join(map(chr, range(33)))):
+            if not isinstance(entry, str) or not java_trim(entry):
                 sys.exit(f"{key} takes {cell}, but entry {index} is not a non-empty string. "
                          f"Config.stringList() would drop it. Nothing was written or pushed.")
     if cell.startswith(PAIR_CELLS):
@@ -802,6 +1009,13 @@ def value_as(key, item, text):
             if problem:
                 sys.exit(f"{key} takes {cell}, and this list has an entry the launcher cannot draw: {problem}. "
                          f"Nothing was written or pushed.")
+        if key == "launch_actions":
+            # input:/view: with no tail is not a free-text action: LaunchActions answers null for it and the
+            # tile falls back to its normal launch.
+            problem = launch_action_problem(parsed)
+            if problem:
+                sys.exit(f"{key} takes {cell}, and this list has an entry the launcher ignores: {problem}. "
+                         f"Nothing was written or pushed.")
         return [entry.strip() for entry in parsed or []]
     if key == "input_sources":
         # InputSources.mapped() reads one entry at a time and answers null for one it cannot match to an input
@@ -812,7 +1026,104 @@ def value_as(key, item, text):
                      f"Nothing was written or pushed.")
         # mapped() trims both halves, so the file holds the mapping the launcher reads.
         return [entry.strip() for entry in parsed or []]
+    if key == "race_calendar":
+        # Config.raceCalendar() skips a race or session it cannot read without a word (see race_calendar_problem).
+        problem = race_calendar_problem(parsed)
+        if problem:
+            sys.exit(f"{key} takes {cell}, and this list has an entry the launcher would leave out: {problem}. "
+                     f"Config.raceCalendar() drops such a race or session without a word, so the panel would "
+                     f"never show it while the theme says it is set. Nothing was written or pushed.")
     return parsed
+
+
+# Four Keys-table string keys are not free text: the launcher builds an Intent out of each one. `live_tv_action`
+# is the action liveTvIntent() sends to `live_tv_package`, `source_panel_service` the component
+# openSourcePanel() sets, `source_panel_action` that intent's action, and `input_action` an action of its own or,
+# when InputSources.isComponent() sees one slash with text on both sides, the activity inputActionIntent() starts:
+#
+#     // MainActivity.liveTvIntent()
+#     Intent byAction = new Intent(liveTvAction).setPackage(liveTvPkg);
+#     return getPackageManager().resolveActivity(byAction, 0) != null ? byAction : null;
+#
+#     // MainActivity.openSourcePanel()
+#     Intent i = new Intent(action);
+#     ComponentName c = ComponentName.unflattenFromString(service);
+#     if (c != null) i.setComponent(c);
+#
+#     // MainActivity.inputActionIntent()
+#     ComponentName component = InputSources.isComponent(inputAction)
+#             ? ComponentName.unflattenFromString(inputAction) : null;
+#     return component != null ? new Intent().setComponent(component) : new Intent(inputAction);
+#
+# `new Intent(text)` carries the whole string as the action, so a component written into an action key
+# (`com.tcl.tv/.TVActivity` in `live_tv_action`, `source_panel_action` or `input_action`), a display name
+# ("TCL TV") or a bare word can never resolve: liveTvIntent() answers null and the Live TV row leaves the Inputs
+# menu, and openSourcePanel()/openInput() fall back with the theme saying the intent is set. And
+# ComponentName.unflattenFromString() answers null for a component without a package before its '/' and a class
+# after it, so `source_panel_service` set to a bare package name is dropped from the intent without a word. An
+# intent action is a dotted name like android.intent.action.MAIN - the same rule app_key_target_problem() applies
+# to an `action:` target - and a component is `package/.Activity` or `package/full.Class`, as the Keys table
+# gives them. The empty string is the documented "not set" for all four and is kept.
+INTENT_KEYS = {
+    "live_tv_action": "an intent action",
+    "source_panel_action": "an intent action",
+    "source_panel_service": "a `package/.Activity` component",
+    "input_action": "an intent action or a `package/.Activity` component",
+}
+# A component's class half: the `.Activity` shorthand ComponentName.unflattenFromString() expands with the
+# package, or a full dotted class name; `$` is kept for a nested class.
+ACTIVITY_NAME = re.compile(r"(?:\.[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*"
+                           r"|[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)+)")
+
+
+def component_problem(value):
+    """Why ComponentName.unflattenFromString() would leave the launcher without a component, or None."""
+    # Config.string() trims the value with Java's trim(), which stops at U+0020.
+    text = value.strip("".join(map(chr, range(33))))
+    if not text:
+        return None
+    package, slash, cls = text.partition("/")
+    if not slash:
+        return (f"{value!r} has no '/' in it, and ComponentName.unflattenFromString() answers null for a "
+                f"string without a package before a '/' and a class after it, so the launcher leaves the "
+                f"component out")
+    if "/" in cls:
+        return (f"{value!r} carries a second '/': a component is `package/.Activity` or `package/full.Class`, "
+                f"and a class name holds no slash, so nothing answers this component")
+    if not package or not cls:
+        return (f"{value!r} has an empty half around its '/', and ComponentName.unflattenFromString() answers "
+                f"null for it, so the launcher leaves the component out")
+    if not PACKAGE_NAME.fullmatch(package):
+        return (f"{value!r}: {package!r} is not a package name, so no app has that component")
+    if not ACTIVITY_NAME.fullmatch(cls):
+        return (f"{value!r}: {cls!r} is not a class name - write the activity as `.Activity` or "
+                f"`package.Activity`")
+    return None
+
+
+def action_problem(value):
+    """Why `new Intent(value)` would carry no action an activity can answer, or None."""
+    text = value.strip("".join(map(chr, range(33))))
+    if not text:
+        return None
+    if "/" in text:
+        return (f"{value!r} is a `package/.Activity` component, not an intent action, and the launcher does "
+                f"`new Intent(text)` here: the text goes out as the action string and no activity answers it")
+    if not PACKAGE_NAME.fullmatch(text):
+        return (f"{value!r} is not an intent action, which is a dotted name like android.intent.action.MAIN")
+    return None
+
+
+def intent_problem(key, value):
+    """Why the Intent the launcher builds from this key's value would carry nothing it can resolve, or None."""
+    text = value.strip("".join(map(chr, range(33))))
+    if not text:
+        return None
+    if key == "source_panel_service":
+        return component_problem(value)
+    if key == "input_action" and "/" in text:
+        return component_problem(value)
+    return action_problem(value)
 
 
 # ---------------------------------------------------------------- the theme folder set writes into
@@ -1076,11 +1387,30 @@ def pm_succeeded(out):
 
 # ---------------------------------------------------------------- commands
 
+# A list line is one entry per row, so a description longer than this is cut: the Keys table's cells run
+# to hundreds of characters, and `list` is a directory, not the guide. It is cut at a word and marked with
+# "..." rather than sliced at the character, because a slice leaves a reader looking at a word that ends
+# mid-way ("(true by default); fals", "in the Inputs menu, ahe") with nothing saying the text goes on, and
+# that reads as a typo in the table rather than as this command's abbreviation. ASCII dots, not "…": the
+# same output is read on a Windows console whose code page may not carry the character.
+SUMMARY_MAX = 90
+
+
+def summary(text):
+    """The description, cut at a word boundary at SUMMARY_MAX characters and marked as cut."""
+    if len(text) <= SUMMARY_MAX:
+        return text
+    head = text[:SUMMARY_MAX].rsplit(" ", 1)[0].rstrip(" ,;:.-")
+    # One unbroken word longer than the limit has no boundary to cut at; the mark is then the only
+    # signal that the text continues.
+    return f"{head or text[:SUMMARY_MAX].rstrip()} ..."
+
+
 def show_line(item, installed=None):
     mark = ""
     if installed is not None and item["kind"] == "add-on":
         mark = "  [on the TV]" if item["package"] in installed else ""
-    return f"  {item['id']:<24} {item['what'][:90]}{mark}"
+    return f"  {item['id']:<24} {summary(item['what'])}{mark}"
 
 
 def cmd_list(what):
@@ -1142,7 +1472,7 @@ def cmd_status():
     found = []
     if config.strip():
         try:
-            pushed = json.loads(config)
+            pushed = json.loads(config.lstrip("\ufeff"))
         except ValueError:
             pass
         else:
@@ -1151,7 +1481,7 @@ def cmd_status():
             candidates += [(f"examples/{f.parent.name}", f) for f in sorted((ROOT / "examples").glob("*/config.json"))]
             for name, f in candidates:
                 try:
-                    matches = f.is_file() and json.loads(f.read_text(encoding="utf-8")) == pushed
+                    matches = f.is_file() and json.loads(f.read_text(encoding="utf-8-sig")) == pushed
                 except (OSError, ValueError):
                     continue
                 if matches:
@@ -1187,6 +1517,7 @@ def cmd_set(key, value, theme_folder):
     item = find(key)
     if not item or item["kind"] != "switch":
         sys.exit(f"no switch called {key}")
+    key = item["id"]
     folder = Path(theme_folder).resolve()
     problem = own_folder_problem(folder)
     if problem:
@@ -1195,6 +1526,12 @@ def cmd_set(key, value, theme_folder):
     if problem:
         sys.exit(problem)
     parsed = value_as(key, item, value)   # before the file is written or anything is pushed
+    if key in PACKAGE_NAME_KEYS:
+        # These four string keys name an installed package; the launcher hands the name to PackageManager, which
+        # finds no app for anything that is not a package name, and then does nothing without a word.
+        problem = package_name_problem(parsed)
+        if problem:
+            sys.exit(f"{key} takes the package name of an app, and {problem}. Nothing was written or pushed.")
     if key == "wallpaper_moods":
         # The one refusal value_as() cannot make: whether a group's names are the pictures this theme ships is a
         # question about the folder, which is this command's argument rather than the key's row.

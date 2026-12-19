@@ -86,6 +86,11 @@ export PATH="$JAVA_HOME/bin:$PATH"
 # syntax is incorrect"), and since the file is only written when missing, build-and-install.ps1 kept failing
 # on it too. Forward slashes work everywhere.
 [ -f local.properties ] || echo "sdk.dir=$(printf '%s' "$ANDROID_HOME" | tr '\\' '/')" > local.properties
+# BOOT_LISTING=1 builds the do-nothing BootListing receiver enabled, so Hisense's Launch Management (Device Assistant >
+# App Manager > Self-launched applications) lists the launcher and it can be switched on there; on songshan
+# (Android 11) that is what lets the remote's helpers bind after a restart (#3304). Off, the receiver is built disabled.
+# Gradle reads the property from the environment, so the build lines below stay as they are.
+if [ "${BOOT_LISTING:-0}" = 1 ]; then export ORG_GRADLE_PROJECT_bootListing=true; else export ORG_GRADLE_PROJECT_bootListing=false; fi
 if [ -n "$LAUNCHER_APPLICATION_ID" ]; then
   ./gradlew assembleRelease -q --console=plain -PlauncherApplicationId="$APP_ID"
 else
@@ -151,6 +156,29 @@ if [ -z "${STOCK_LAUNCHER:-}" ]; then
   esac
 fi
 echo "Stock launcher: $STOCK_LAUNCHER"
+# Skyworth/Coocaa Google TV boards ship a persistent key service that, once a second Android user exists,
+# queries launcherx's content provider on every app button. With launcherx disabled that throws until
+# RescueParty resets settings (#2973, docs/TROUBLESHOOTING.md), so stop before anything is pushed.
+if [ "$STOCK_LAUNCHER" = com.google.android.apps.tv.launcherx ]; then
+  # Both probes chain with && so the marker prints only if both queries succeeded: a failed call must stop, not pass.
+  PROBE=$("$PY" -I ../tools/tv.py 'pm list packages --user 0 com.smartdevice.global.service && pm list users && echo launcherx-guard-probed') || PROBE=""
+  PROBE=$(printf '%s\n' "$PROBE" | tr -d '\r')
+  if ! printf '%s\n' "$PROBE" | grep -qx 'launcherx-guard-probed'; then
+    echo "ERROR: could not check this TV for a second Android user and com.smartdevice.global.service." >&2
+    if [ -n "$PROBE" ]; then printf '%s\n' "$PROBE" | tail -n 5 >&2; fi
+    echo "Nothing was pushed or disabled. Run again, or use STOCK_LAUNCHER=none to keep launcherx and skip the check." >&2
+    exit 1
+  fi
+  KEY_SERVICE=$(printf '%s\n' "$PROBE" | grep -x 'package:com.smartdevice.global.service' || true)
+  USERS=$(printf '%s\n' "$PROBE" | grep -c 'UserInfo{' || true)
+  if [ -n "$KEY_SERVICE" ] && [ "${USERS:-0}" -gt 1 ]; then
+    echo "ERROR: this TV has $USERS Android users and com.smartdevice.global.service, which crashes on the remote's" >&2
+    echo "app buttons once launcherx is disabled, until RescueParty resets settings (#2973). Nothing was pushed or disabled." >&2
+    echo "Keep launcherx and run again with STOCK_LAUNCHER=none (stock_home_redirect), or remove a profile nobody uses" >&2
+    echo "with 'pm remove-user <id>' first; docs/TROUBLESHOOTING.md has both." >&2
+    exit 1
+  fi
+fi
 HOME_QUERY='cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME'
 if [ "$STOCK_LAUNCHER" = none ]; then DISABLE_STOCK="echo stock launcher left alone"
 else DISABLE_STOCK="pm disable-user --user 0 $STOCK_LAUNCHER"; fi

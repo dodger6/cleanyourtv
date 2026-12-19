@@ -1,5 +1,6 @@
 package com.gathin.tvhome;
 
+import android.view.KeyEvent;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -20,6 +21,27 @@ public class HomeKeyServiceTest {
     @Test public void holdingPastTheTimeoutIsALongPress() {
         assertFalse(HomeKeyService.isShortPress(1_000, 1_400, 400));
         assertFalse(HomeKeyService.isShortPress(1_000, 3_000, 400));
+    }
+
+    // home_long_press_home with "hold:KEYCODE_HOME:notifications" in app_keys and no tap entry for Home.
+    @Test public void aHoldOnlyHomeEntryLeavesTheTapToHome() {
+        assertTrue(HomeKeyService.holdOnlyHome(true, KeyEvent.KEYCODE_HOME, null, "notifications"));
+    }
+
+    @Test public void aHomeEntryWithATapTargetIsRemoteKeysOwn() {
+        assertFalse(HomeKeyService.holdOnlyHome(true, KeyEvent.KEYCODE_HOME, "com.netflix.ninja", "notifications"));
+    }
+
+    @Test public void aHoldOnlyEntryOnAnotherKeyStillSwallowsItsTap() {
+        assertFalse(HomeKeyService.holdOnlyHome(true, KeyEvent.KEYCODE_PROG_YELLOW, null, "sleep"));
+    }
+
+    @Test public void withoutTheSwitchAHoldOnlyHomeEntryIsRemoteKeysOwn() {
+        assertFalse(HomeKeyService.holdOnlyHome(false, KeyEvent.KEYCODE_HOME, null, "notifications"));
+    }
+
+    @Test public void homeWithNoHoldEntryIsNotHoldOnly() {
+        assertFalse(HomeKeyService.holdOnlyHome(true, KeyEvent.KEYCODE_HOME, null, null));
     }
 
     @Test public void firstBindOfANewBootProbes() {
@@ -98,5 +120,23 @@ public class HomeKeyServiceTest {
         assertFalse(HomeKeyService.redirectAgain(true, false, 2));
         assertFalse(HomeKeyService.redirectAgain(false, true, 2));
         assertFalse(HomeKeyService.redirectAgain(false, false, 0));
+    }
+
+    @Test public void voiceSearchResultsInTheStockHomeStay() {
+        String stock = "com.google.android.apps.tv.launcherx";
+        assertTrue(HomeKeyService.opensStockHome(HomeKeyService.ASSISTANT_PACKAGE, stock));
+        assertTrue(HomeKeyService.opensStockHome(stock, stock));
+        assertFalse(HomeKeyService.opensStockHome("com.google.android.youtube.tv", stock));
+        assertTrue(HomeKeyService.deepLinked(SOON, SOON + HomeKeyService.DEEP_LINK_WINDOW_MS));
+    }
+
+    @Test public void aStockHomeLongAfterADeepLinkIsSentBack() {
+        assertFalse(HomeKeyService.deepLinked(SOON + HomeKeyService.DEEP_LINK_WINDOW_MS, SOON + HomeKeyService.DEEP_LINK_WINDOW_MS));
+        assertFalse(HomeKeyService.deepLinked(SOON, 0));
+    }
+
+    @Test public void theBurstIsShorterThanTheDeepLinkWindow() {
+        assertTrue(HomeKeyService.DEEP_LINK_BURST_MS < HomeKeyService.DEEP_LINK_WINDOW_MS);
+        assertTrue(HomeKeyService.STOCK_HOME_DELAY_MS < 500);
     }
 }

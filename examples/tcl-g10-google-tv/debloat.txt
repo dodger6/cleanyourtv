@@ -42,6 +42,20 @@
 # APP_AUTO_START for the launcher's key services. Keep com.tcl.ttvs and com.tcl.tv. That unit also disabled
 # partnercustomizer, gamebar, Assistant and its French streaming apps (commented at the end of this list).
 #
+# Also used on a TCL 50C69B (EU, product G10_4K_GB, software V8-R75PT01-LF1V461, same build STT2.230203.001,
+# incremental AS50), on Wi-Fi, from 2026-11-02 to 2026-12-14 with the reference launcher as Home. Its firmware calls
+# itself C655 and reports a 55" panel (ro.boot.product, ro.odm.tcl.panel_size), so match the product and the build,
+# not those two. After a reboot everything stayed disabled, the launcher was still Home and the TV was back on the
+# network. Disabled: every active line except com.tcl.ui_mediaCenter (kept for USB media) and gtvpai (left on);
+# tv.plus and smartlink.core are not installed. From the optional lines: Samba TV ACR, logkit, guard, messagebox,
+# usercenter, t_solo, smartalexa, hearaid, magiconnectfree, waterfall.overseas, katniss, play.games, videos,
+# youtube.tvmusic and com.tcl.miracast; plus launcherx, setupwraith and the Chromecast receiver
+# (com.google.android.apps.mediashell), so casting was not tested. Kept: ttvs (firmware updates), AirPlay,
+# tv.remote.service and the streaming apps. setupwraith owned the setup Wi-Fi: forgotten and re-joined first.
+# Two packages came back on with no firmware update, each after an update of its own: com.tcl.messagebox
+# (2026-12-07, lastDisabledCaller com.tcl.ttvs) and com.tcl.waterfall.overseas (2026-12-09, com.android.vending).
+# tools/check.py finds them.
+#
 # Also used on a TCL 55Q651G (US Q6, 2024; product G10_4K_US_NF, software V8-R75PT01-LF1V534, same
 # build STT2.230203.001). As on the 43P69K, Samba TV ACR and logkit shipped enabled; both were
 # disabled, along with the optional 55Q651G lines below. Kept by choice: ttvs (firmware updates),
@@ -138,6 +152,15 @@
 # (versionUpdateApp), so keep it. The saved setup Wi-Fi belonged to setupwraith: forgotten and
 # re-joined in Settings first, after which disabling it kept Wi-Fi. The launcher took Home only once
 # setupwraith was off, and Home, Wi-Fi and ADB came back after the reboot.
+# That S551G then updated itself over the air to Android 14, build UTT2.250416.001 AU12 (security patch
+# 2026-06-05), once ttvs was back on. launcherx and setupwraith had been disabled on Android 12 and the update
+# kept them off; the set booted into the reference launcher as Home and ran 12 days on it, unlike the AU12
+# boot loop below, where launcherx was disabled after the update. Samba TV ACR came back on with the update and
+# was disabled again. On AU12 TclShortCutKeyManager no longer acts on the remote's app buttons ("dont have
+# behave:4062" in logcat), even with partnercustomizer re-enabled; app_keys through InputKeyService brought
+# them all back, confirmed with the real remote: Netflix 4062, Prime Video 4099, YouTube 190 (not 4065 as on
+# the units above) and Apple TV 4160. APP_AUTO_START is gone on that build; ASSOC_START and AUTO_START work
+# (docs/TROUBLESHOOTING.md), and a poster add-on's provider stayed blocked until it had ASSOC_START too.
 #
 # Also used on a TCL Smart TV (device G10, product G10_4K_GB_NF_32BIT, Realtek rtd6748),
 # Android 14 / SDK 34, build UTT2.250416.001 AU02 — the first Android 14 unit on this list
@@ -158,6 +181,19 @@
 # but the com.android.tv.action.VIEW_INPUTS intent still shows the quick panel over Home.
 # All 20 disabled packages, Home (Projectivy) and Wi-Fi held across one reboot; ADB reconnected
 # on the same address afterwards.
+#
+# The incremental matters more than the version: that Android 14 unit could take launcherx off, and
+# one US 55" 4K Google TV on the same product (G10_4K_US_NF) but build UTT2.250416.001 AU12 could
+# not. There `pm disable-user --user 0 com.google.android.apps.tv.launcherx` put the set in a boot
+# loop (TCL logo, Google TV logo, black, repeating), with `logcat -b crash` showing
+# `FATAL EXCEPTION IN SYSTEM PROCESS: android.display` and `IllegalArgumentException: positionChildAt`
+# from `Task.moveTaskToBack`. Re-enabling the package over ADB brought it back without a factory reset,
+# but the set dropped ADB on each reboot in that state, so the enable had to be retried. On a build
+# that boots with launcherx off, as AU02 does above, nothing here changes; on one that does not, keep
+# launcherx enabled and set `stock_home_redirect` to it (`STOCK_LAUNCHER=none HOME_KEY_SERVICE=1`),
+# which lands Home on the new launcher with launcherx's window never becoming visible. Check
+# `getprop ro.build.version.incremental` before you take that line; docs/TROUBLESHOOTING.md,
+# "Disabling launcherx on Android 14 boot-loops the set instead of handing Home over", has the entry.
 #
 # Also used on a TCL 55C61KS, Italy (ro.boot.product C6KS, product G10_4K_GB, software V8-R75PT01-LF1V548,
 # same build STT2.230203.001, incremental AS50, Realtek), on built-in Ethernet. Tested on 2026-11-29 for one
@@ -180,6 +216,21 @@
 # here). Held volume then stepped once per press, as on the 55Q6CS; the owner kept the buttons. APP_AUTO_START
 # for com.gathin.tvhome held across the reboot. TclAppBoot also refuses a third-party key remapper's
 # accessibility service at boot (TV Quick Actions: APP_AUTO_START ignore, enabled but never bound).
+#
+# Also used on a TCL C655, Italy (ro.boot.product C655, product G10_4K_GB, client type TCL-EU-RTD75P-S1,
+# Android 14 / SDK 34, build UTT2.250416.001 AU02), with the reference launcher as Home. Used from 2026-12-08
+# to 2026-12-12. After a reboot everything stayed disabled, the launcher was still Home and Wi-Fi came back on
+# its own. Disabled: every active line except com.tcl.ui_mediaCenter (kept for USB media; tv.plus is not
+# installed). From the optional lines: Samba TV ACR, logkit and ttvs (all three shipped enabled; ttvs off by
+# the owner's choice, so firmware updates were not checked), guard, messagebox, usercenter, t_solo,
+# smartalexa, hearaid, magiconnectfree, waterfall.overseas, both AirPlay lines, the Netflix lines, Disney+,
+# Rakuten TV, katniss, tv.remote.service, play.games, videos and youtube.tvmusic; plus com.tcl.miracast, the
+# Chromecast receiver (com.google.android.apps.mediashell) and Italian streaming preloads. Casting was
+# therefore not tested. launcherx and setupwraith were both disabled with no boot loop (see the AU12 note
+# above before trying that on another build). setupwraith owned a hidden saved network: forgotten first. With
+# INPUT_KEY_SERVICE=1, Input (178), gear (83), YouTube (190, not 4065 as on the first AU02 unit) and Prime
+# Video (4099) all worked from the real remote through app_keys; held volume then steps once per press.
+# AdGuard Private DNS worked there.
 # Apply:   TV_HOST=<tv ip> tools/disable.sh examples/tcl-g10-google-tv/debloat.txt
 # Undo:    TV_HOST=<tv ip> tools/restore.sh examples/tcl-g10-google-tv/debloat.txt com.google.android.apps.tv.launcherx
 # Everything is DISABLED, not uninstalled. Comment out any line you want to keep.

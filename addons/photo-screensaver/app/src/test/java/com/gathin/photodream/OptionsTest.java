@@ -1,6 +1,7 @@
 package com.gathin.photodream;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
 import android.content.SharedPreferences;
 
@@ -49,6 +50,10 @@ public class OptionsTest {
         }
     }
 
+    @Test public void bingPhotosStayOffUntilSwitchedOn() {
+        assertFalse(new Options(preferences(null), null).web);
+    }
+
     private static void writeSeconds(File dir, String value) throws Exception {
         Files.write(new File(dir, Media.SECONDS).toPath(), value.getBytes(StandardCharsets.US_ASCII));
     }
@@ -56,7 +61,9 @@ public class OptionsTest {
     private static SharedPreferences preferences(Integer seconds) {
         return (SharedPreferences) Proxy.newProxyInstance(SharedPreferences.class.getClassLoader(),
                 new Class<?>[]{SharedPreferences.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("getBoolean")) return args[1];
+                    // Every other option at its default: a switch off, no town for the weather.
+                    if (method.getName().equals("getBoolean") || method.getName().equals("getString")
+                            || method.getName().equals("getFloat")) return args[1];
                     if (method.getName().equals("getInt")) {
                         return Options.SECONDS_PER_PICTURE.equals(args[0]) && seconds != null
                                 ? seconds : args[1];

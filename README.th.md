@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  อ่านเป็นภาษา: <a href="README.md">English</a> · <a href="README.he.md" lang="he" dir="rtl">עברית</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">正體中文</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.ja.md">日本語</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.de.md">Deutsch</a> · <a href="README.uk.md">Українська</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.el.md">Ελληνικά</a> · ภาษาไทย
+  อ่านเป็นภาษา: <a href="README.md">English</a> · <a href="README.he.md" lang="he" dir="rtl">עברית</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">正體中文</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.ja.md">日本語</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.de.md">Deutsch</a> · <a href="README.uk.md">Українська</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.el.md">Ελληνικά</a> · ภาษาไทย · <a href="README.bn.md">বাংলা</a> · <a href="README.hu.md">Magyar</a> · <a href="README.fa.md" lang="fa" dir="rtl">فارسی</a>
 </p>
 
 <p align="center">
@@ -157,7 +157,7 @@ tools/venv/bin/python -I tools/wallpaper_prep.py ~/Pictures/trip mytheme/wallpap
 | [`tools/flamechart.py`](tools/flamechart.py) | วาดแฟลมชาร์ตก่อนเทียบหลังจาก trace เหล่านั้นสำหรับ pull request: หนึ่งเลนต่อหนึ่งเธรดบนแกนเวลาเดียวกัน งานที่การเปลี่ยนแปลงมุ่งเป้าเป็นสีม่วงแดงพร้อมยอดรวม ไม่บังคับเช่นเดียวกับเครื่องมือ trace [คู่มือ](tools/flamechart.md) |
 | [`tools/screendiff.py`](tools/screendiff.py) | เทียบภาพหน้าจอก่อนและหลังทีละพิกเซล ไม่นับนาฬิกาหรือส่วนที่คุณปิดบัง และเขียนภาพคู่โดยเบลอชื่อ Wi-Fi ของคุณ ไม่บังคับเช่นเดียวกับเครื่องมือ trace [คู่มือ](tools/screendiff.md) |
 | [`tools/race_calendar.py`](tools/race_calendar.py) | เขียนปฏิทิน F1 ของฤดูกาลนี้ลงในธีม สำหรับโหมดสุดสัปดาห์แข่ง จาก Jolpica API ที่ใช้ฟรี |
-| [`launcher/build-and-install.sh`](launcher/build-and-install.sh) | บิลด์รีลีสแบบย่อ (ประมาณ 575 KB) ติดตั้ง สลับหน้าโฮม และย้อนกลับถ้าหน้าโฮมไม่ได้ไปอยู่ที่ลอนเชอร์ใหม่ |
+| [`launcher/build-and-install.sh`](launcher/build-and-install.sh) | บิลด์รีลีสแบบย่อ (ประมาณ 609 KB) ติดตั้ง สลับหน้าโฮม และย้อนกลับถ้าหน้าโฮมไม่ได้ไปอยู่ที่ลอนเชอร์ใหม่ |
 
 สคริปต์จะไม่ทิ้งทีวีไว้โดยไม่มีแอปหน้าโฮมเด็ดขาด มันปิดเฉพาะลอนเชอร์เดิมที่มันรู้จัก และข้ามแอปหน้าโฮมในรายการจนกว่าจะมีลอนเชอร์อื่นตอบ HOME ได้ รายการของคุณเองจะเก็บไว้นอก repository ก็ได้ พาธของรายการนับจากไดเรกทอรีที่คุณรันคำสั่ง และใช้พาธเต็มได้
 
@@ -199,7 +199,7 @@ powershell -ExecutionPolicy Bypass -File tools\theme.ps1 -TvHost 192.168.1.50 th
 
 ## ลอนเชอร์
 
-หน้าโฮมเนทีฟตัวเล็กสำหรับ Android TV: **ประมาณ 575 KB** เขียนด้วย Java ล้วน สร้างมาสำหรับทีวีที่มี RAM 1 GB ไม่มีเบลอ ไม่มีวิดีโอ ไม่มีสิทธิ์เครือข่าย ไม่มีบริการเบื้องหลัง **ทีวี**ต้องเป็น Android 8.0 (API 26) ขึ้นไป ซึ่งก็คือ `minSdk` ใน [`launcher/app/build.gradle`](launcher/app/build.gradle) ส่วนเครื่องรุ่นเก่ากว่านั้นจะเหลืออะไรให้ใช้ ดูใน[การแก้ปัญหา](docs/TROUBLESHOOTING.md)
+หน้าโฮมเนทีฟตัวเล็กสำหรับ Android TV: **ประมาณ 609 KB** เขียนด้วย Java ล้วน สร้างมาสำหรับทีวีที่มี RAM 1 GB ไม่มีเบลอ ไม่มีวิดีโอ ไม่มีสิทธิ์เครือข่าย ไม่มีบริการเบื้องหลัง **ทีวี**ต้องเป็น Android 8.0 (API 26) ขึ้นไป ซึ่งก็คือ `minSdk` ใน [`launcher/app/build.gradle`](launcher/app/build.gradle) ส่วนเครื่องรุ่นเก่ากว่านั้นจะเหลืออะไรให้ใช้ ดูใน[การแก้ปัญหา](docs/TROUBLESHOOTING.md)
 
 | อะไร | ทำงานอย่างไร |
 |---|---|
@@ -308,10 +308,10 @@ TV_HOST=192.168.1.50 tools/venv/bin/python -I tools/check.py examples/<your tv>/
 
 | แอป | สำหรับ | โดย |
 |---|---|---|
-| [Clean Your TV app](https://github.com/udhaykumarbala/cleanyourtv-app) | มือถือ Android | [@udhaykumarbala](https://github.com/udhaykumarbala) |
+| [**CleanMyTV**](https://github.com/wingedpanther/cleanmytv) | Mac, Windows และ Linux | [@wingedpanther](https://github.com/wingedpanther) |
 | [Tellyscope](https://github.com/man15h/tellyscope) | มือถือ Android | [@man15h](https://github.com/man15h) |
+| [Clean Your TV app](https://github.com/udhaykumarbala/cleanyourtv-app) | มือถือ Android | [@udhaykumarbala](https://github.com/udhaykumarbala) |
 | [TidyTV](https://github.com/jolan94/tidytv) | มือถือ Android, Google Play | [@jolan94](https://github.com/jolan94) |
-| [CleanMyTV](https://github.com/wingedpanther/cleanmytv) | Mac และ Windows | [@wingedpanther](https://github.com/wingedpanther) |
 
 แอปเหล่านี้เป็นโปรเจกต์อิสระ ไม่ได้สังกัดหรือได้รับการรับรองจาก CleanYourTV หรือผู้ดูแล และแต่ละแอปให้บริการตามสภาพภายใต้ไลเซนส์ของตัวเอง แจ้งปัญหาของแอปที่ repo ของแอปนั้น ดูเพิ่มที่ [cleanyour.tv/app](https://cleanyour.tv/app)
 

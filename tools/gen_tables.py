@@ -26,7 +26,7 @@ folders in the same order, alphabetical by "tv" (case ignored), so a brand's mod
 The full table lives in examples/README.md between <!-- tv-table:start ... --> and <!-- tv-table:end -->.
 README.md has no table of its own: its brand grid (the TOP brands with the most lists, linked to the site's
 search, and the rest in a <details>) sits between <!-- tv-brands:start ... --> and <!-- tv-brands:end -->.
-README.nl.md, README.de.md, README.uk.md and README.tr.md carry the same brand block and the same counts in
+README.nl.md, README.de.md, README.uk.md, README.tr.md and README.hu.md carry the same brand block and the same counts in
 their own words ("N tv-modellen · B merken · L talen · ", "N TV-Modelle · B Marken · L Sprachen · ",
 and the Ukrainian and Turkish words in TRANSLATIONS below), and a README that still has tv-table markers
 gets the short table there too. Everything outside the markers is hand-written.
@@ -117,7 +117,7 @@ def load(root, allow_missing=False):
                             f"(see CONTRIBUTING.md, step 4)")
             continue
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
         except OSError as e:
             problems.append(f"{where}: cannot read ({e.strerror or e})")
             continue
@@ -145,8 +145,10 @@ def load(root, allow_missing=False):
                 local = unquote(target.split("#")[0])
                 # An absolute path, or enough ../ to leave the checkout, names a file on this machine that
                 # is not on the page: os.path.join drops root for the first, and both used to pass.
+                # A drive-relative `D:x` is neither, and commonpath raises on a drive it does not share.
                 path = os.path.normpath(os.path.join(root, "examples", local))
-                if os.path.isabs(local) or os.path.commonpath([os.path.abspath(path), os.path.abspath(root)]) != \
+                if os.path.isabs(local) or os.path.splitdrive(local)[0] or \
+                        os.path.commonpath([os.path.abspath(path), os.path.abspath(root)]) != \
                         os.path.abspath(root) or not os.path.exists(path):
                     problems.append(f"{where}: the link {target} in \"{key}\" leads nowhere "
                                     f"(links are relative to examples/)")
@@ -301,7 +303,8 @@ TRANSLATIONS = {"README.nl.md": ("tv-modellen", "merken", "talen"),
                 "README.de.md": ("TV-Modelle", "Marken", "Sprachen"),
                 "README.uk.md": (("модель телевізорів", "моделі телевізорів", "моделей телевізорів"),
                                  ("бренд", "бренди", "брендів"), ("мова", "мови", "мов")),
-                "README.tr.md": ("TV modeli", "marka", "dil")}
+                "README.tr.md": ("TV modeli", "marka", "dil"),
+                "README.hu.md": ("tévémodell", "márka", "nyelv")}
 
 
 def readme(text, entries, root, path, words=WORDS):
@@ -607,7 +610,16 @@ def card_python(root):
 
 def as_command(path):
     """`path` as the first word of a command the reader pastes: quoted when it has a space in it."""
-    return subprocess.list2cmdline([path]) if os.name == "nt" else shlex.quote(path)
+    if os.name != "nt":
+        return shlex.quote(path)
+    word = subprocess.list2cmdline([path])
+    # PowerShell parses a leading quoted string as text, not a program; `& ` runs it.
+    return f"& {word}" if word.startswith('"') else word
+
+
+def shell_note(command):
+    """Names the shell a command starting with the `& ` call operator is written for; empty otherwise."""
+    return " (PowerShell; in cmd or Git Bash leave out the leading &)" if command.startswith("& ") else ""
 
 
 def redraw(root, font):
@@ -641,11 +653,13 @@ def redraw(root, font):
             # interpreter that failed is not one, so the remedy names the Python that ran this script).
             return (f"{out} was not redrawn: cannot start {shown} ({e.strerror}). The tables are written; "
                     f"draw the picture with an interpreter that runs, then commit it with the tables: "
-                    f"{as_command(sys.executable)} {script} <Fredoka.ttf> {out}")
+                    f"{as_command(sys.executable)} {script} <Fredoka.ttf> {out}"
+                    f"{shell_note(as_command(sys.executable))}")
         if done.returncode:
             return (f"{out} was not redrawn: {script} exited {done.returncode} and its line above says why. "
                     f"The tables are written; redraw the picture once that is fixed, with "
-                    f"{as_command(shown)} {script} <Fredoka.ttf> {out}, and commit it with the tables.")
+                    f"{as_command(shown)} {script} <Fredoka.ttf> {out}{shell_note(as_command(shown))}, "
+                    f"and commit it with the tables.")
     return None
 
 

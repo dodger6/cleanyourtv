@@ -7,13 +7,18 @@
    listings, nothing that cannot be checked. One row per article: an outlet often publishes its own short link
    to an article it already lists (`?p=<id>` on WordPress sites, `?cod=<id>`, `/article<id>.html`), and a second
    row for that address counts one article twice - a short link redirects to the permalink, so put the
-   permalink in the row that is already there.
+   permalink in the row that is already there. Where a link lands is one command:
+   `curl -sIL -o /dev/null -w '%{url_effective}\n' <url>` prints the address it ends at, so a row whose output
+   is not the URL in it is a second address for an article the page already has. The same outlet re-titling a
+   piece is the other shape, and no redirect gives that one away: the outlet and the headline are what show
+   the two rows are the same article.
 2. Update the counts in every place `tests/test_press_counts.py` checks: the `docs/PRESS.md` intro line, its
    index line, the card's alt text in every `README*.md` that shows `docs/card.jpg` - today `README.md` ("and N
    more: N articles from N countries"), the Dutch `README.nl.md` ("nog N media: N artikelen uit N landen") and
    the German `README.de.md` ("und N weitere: N Artikel aus N Ländern"), the Ukrainian
-   `README.uk.md` ("та ще N видань: N статей із N країн") and the Turkish `README.tr.md`
-   ("ve N yayın daha: N ülkeden N makale", the country count before the article total) - and `MORE` in
+   `README.uk.md` ("та ще N видань: N статей із N країн"), the Turkish `README.tr.md`
+   ("ve N yayın daha: N ülkeden N makale", the country count before the article total) and the Hungarian
+   `README.hu.md` ("és további N helyen: N cikk N országból") - and `MORE` in
    `tools/readme_featured.py`. Every page shows the same picture, so a translation that copies it states the
    same numbers in its own words: the pages named here are the ones that carry it today, not the rule.
    The end of each page's story section repeats the three numbers once more, in prose ("The coverage:
@@ -23,7 +28,8 @@
    another in the story section is looking at a page that was half updated. Leave the counts out of the
    sentence and the test says the paragraph no longer carries them. That sentence dates the numbers as
    well, in a parenthetical just after the press link ("(numbers as of 31 October 2026)", "(Stand: 31.
-   Oktober 2026)", "(stand 31 oktober 2026)", "(станом на 31 жовтня 2026 року)", "(rakamlar 31 Ekim 2026
+   Oktober 2026)", "(stand 31 oktober 2026)", "(станом на 31 жовтня 2026 року)", "(a számok 2026. december 6-i
+   állapot szerint)", "(rakamlar 31 Ekim 2026
    itibarıyla)", "(dados de 31 de outubro de 2026)", "(chiffres au 9 novembre 2026)", "(datos del 9 de
    noviembre de 2026)", the Hebrew "(המספרים נכון ל־14 בנובמבר 2026)", where the month carries the ב prefix a
    Hebrew date puts in front of it), so the day moves
@@ -40,7 +46,7 @@
    "Matbuotdagi aks: 412 maqola ...", "La couverture médiatique : 534 articles ..."), since that colon is
    what the reader cuts the three numbers at.
    The Uzbek page dates them too ("(raqamlar 2026-yil 31-oktabr holatiga)"), the year before the day and the
-   month in its own language, and the date check reads that shape like the other eight. A page counts as one
+   month in its own language, and the date check reads that shape like the other eleven. A page counts as one
    of them by its paragraph, so a translation that copies the story without the picture is read without the
    test being edited - the French and Spanish pages, which landed last, needed their month names in the
    check's table and their names in the pins beside it.

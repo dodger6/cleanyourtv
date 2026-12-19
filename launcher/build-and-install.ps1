@@ -12,13 +12,16 @@
 #                             to a launcher installed under a name on its allowlist (Xiaomi China sets on
 #                             Android 14 want com.ts.launcher; docs/devices/xiaomi-mitv-mftr0-hyperos3.md).
 #                             Omitted, app\build.gradle's default is used and nothing changes.
+#        [-BootListing]       builds the do-nothing BootListing receiver enabled, so Hisense's Launch Management
+#                             lists the launcher and it can be switched on there (songshan, Android 11; #3304)
 param(
     [string]$TvHost = $env:TV_HOST,
     [string]$StockLauncher = '',
     [switch]$InputKeyService,
     [switch]$HomeKeyService,
     [switch]$RestoreKeyServices,
-    [string]$LauncherApplicationId = $env:LAUNCHER_APPLICATION_ID
+    [string]$LauncherApplicationId = $env:LAUNCHER_APPLICATION_ID,
+    [switch]$BootListing = ($env:BOOT_LISTING -eq '1')
 )
 $ErrorActionPreference = 'Stop'
 # Pipe plain UTF-8 to native commands; the default here prepends a BOM that corrupts the first command.
@@ -71,6 +74,8 @@ if ($env:SKIP_BUILD -ne '1') {
         "sdk.dir=$($sdk -replace '\\', '\\')" | Out-File -Encoding ascii local.properties
     }
 
+    # -BootListing: the do-nothing BootListing receiver built enabled (Hisense Launch Management, #3304).
+    $env:ORG_GRADLE_PROJECT_bootListing = if ($BootListing) { 'true' } else { 'false' }
     if ($LauncherApplicationId) {
         .\gradlew.bat assembleRelease -q --console=plain "-PlauncherApplicationId=$appId"
     } else {
@@ -121,6 +126,23 @@ if (-not $StockLauncher) {
     }
 }
 Write-Host "Stock launcher: $StockLauncher"
+# Skyworth/Coocaa's persistent key service crashes on app buttons with launcherx disabled once a second user
+# exists (see build-and-install.sh, #2973), so stop before anything is pushed.
+if ($StockLauncher -eq 'com.google.android.apps.tv.launcherx') {
+    # Both probes chain with && so the marker prints only if both queries succeeded: a failed call must stop, not pass.
+    $probe = (& $py -I ..\tools\tv.py 'pm list packages --user 0 com.smartdevice.global.service && pm list users && echo launcherx-guard-probed') -join "`n"
+    $probeOk = $LASTEXITCODE -eq 0
+    $probeLines = @($probe -split '\r?\n')
+    if (-not $probeOk -or $probeLines -cnotcontains 'launcherx-guard-probed') {
+        $detail = (($probeLines | Where-Object { $_ } | Select-Object -Last 5) -join "`n")
+        if ($detail) { $detail = "`n$detail`n" } else { $detail = ' ' }
+        throw "could not check this TV for a second Android user and com.smartdevice.global.service.$detail" + "Nothing was pushed or disabled. Run again, or use -StockLauncher none to keep launcherx and skip the check."
+    }
+    $users = @($probeLines | Where-Object { $_ -match 'UserInfo\{' }).Count
+    if ($probeLines -ccontains 'package:com.smartdevice.global.service' -and $users -gt 1) {
+        throw "this TV has $users Android users and com.smartdevice.global.service, which crashes on the remote's app buttons once launcherx is disabled, until RescueParty resets settings (#2973). Nothing was pushed or disabled. Keep launcherx and run again with -StockLauncher none (stock_home_redirect), or remove a profile nobody uses with 'pm remove-user <id>' first; docs/TROUBLESHOOTING.md has both."
+    }
+}
 $disableStock = if ($StockLauncher -eq 'none') { 'echo stock launcher left alone' } else { "pm disable-user --user 0 $StockLauncher" }
 
 $apk = 'app\build\outputs\apk\release\app-release.apk'
@@ -258,5 +280,5 @@ if ($RestoreKeyServices) {
 $out = ($step | & $py -I ..\tools\tv.py --batch) -join "`n"
 Write-Host $out
 # Only a line that is the marker and nothing else counts: tv.py --batch echoes the step, which contains it too.
-if (($out -split '\r?\n') -cnotcontains $mark) { throw "WRITE_SECURE_SETTINGS is not in the state this install asked for ($mark missing): $hint. The launcher is installed and is Home. Check by hand: tools\tv.py 'dumpsys package ' + $appId" }
+if (($out -split '\r?\n') -cnotcontains $mark) { throw "WRITE_SECURE_SETTINGS is not in the state this install asked for ($mark missing): $hint. The launcher is installed and is Home. Check by hand: tools\tv.py 'dumpsys package $appId'" }
 Write-Host 'Installed. Press Home on the remote to see it.'
