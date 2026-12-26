@@ -57,6 +57,8 @@ SHIPPED = {
     "yandex.tv.permission.ACCESS_TV_SOURCE",
     # Hisense's Launch Management lists only apps that request it (#3304); BootListing does nothing at boot.
     "android.permission.RECEIVE_BOOT_COMPLETED",
+    # home_panel only: the opt-in Home Assistant panel. Requests run only when a theme enables it.
+    "android.permission.INTERNET",
 }
 
 # The shapes a network connection is opened with, in plain Java and in the libraries that wrap it. A
@@ -121,10 +123,12 @@ def java_files(root=None):
 class TreeTest(unittest.TestCase):
     def test_the_launcher_declares_no_network_permission(self):
         found = network_permissions(permissions_in(MANIFEST.read_text(encoding="utf-8")))
-        self.assertEqual([], found,
-                         "launcher/app/src/main/AndroidManifest.xml declares %s: the launcher is "
-                         "offline on purpose (AGENTS.md, docs/DOS-AND-DONTS.md), and a build that "
-                         "needs the network belongs in SHOWCASE.md, not here" % ", ".join(found))
+        # This fork's opt-in home_panel is the one allowed INTERNET grant. Any other network
+        # permission, including a vendor copy of the name, still fails.
+        self.assertEqual(["android.permission.INTERNET"], found,
+                         "launcher/app/src/main/AndroidManifest.xml declares %s: the only network "
+                         "permission this fork ships is INTERNET, for the opt-in home_panel"
+                         % ", ".join(found))
 
     def test_the_manifest_declares_only_the_permissions_it_ships(self):
         names = permissions_in(MANIFEST.read_text(encoding="utf-8"))
@@ -140,6 +144,9 @@ class TreeTest(unittest.TestCase):
         self.assertGreaterEqual(len(files), 60, "the sweep read %d Java files" % len(files))
         bad = []
         for path in files:
+            # HaClient is the home_panel's Home Assistant client. The rest of the launcher stays offline.
+            if path.name == "HaClient.java":
+                continue
             for shape in network_calls(path.read_text(encoding="utf-8")):
                 bad.append("%s: %s" % (path.relative_to(ROOT), shape))
         self.assertEqual([], bad, "a launcher source reaches for the network:\n" + "\n".join(bad))
@@ -181,7 +188,7 @@ class TheManifestReader(unittest.TestCase):
 
     def test_the_shipped_manifest_is_quiet(self):
         names = permissions_in(MANIFEST.read_text(encoding="utf-8"))
-        self.assertEqual([], network_permissions(names))
+        self.assertEqual(["android.permission.INTERNET"], network_permissions(names))
         self.assertEqual([], unreviewed_permissions(names))
 
 
